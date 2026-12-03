@@ -70,10 +70,13 @@ const quota = async (u, d) => { const ev = await J("usage:" + u.id, []); return 
 // KI-Modelle liegen in der Datenbank (KV, Key "models") und laufen über Workers AI.
 // Alle IDs sind Workers-AI-Modelle – im Admin-Panel frei austauschbar.
 const SEED = [
-  { id: "@cf/zai-org/glm-4.7-flash", label: "Schnell", tier: "fast", vision: false, code: false, kind: "chat", on: true },
-  { id: "@cf/google/gemma-4-26b-a4b-it", label: "Stark", tier: "strong", vision: false, code: true, kind: "chat", on: true },
-  { id: "@cf/meta/llama-3.2-11b-vision-instruct", label: "Bildverständnis", tier: "fast", vision: true, code: false, kind: "chat", on: true },
-  { id: "@cf/black-forest-labs/flux-1-schnell", label: "Bildgenerierung", tier: "fast", kind: "image", on: true }
+  { id: "@cf/zai-org/glm-4.7-flash", label: "Schnell (GLM 4.7 Flash)", tier: "fast", vision: false, code: false, kind: "chat", on: true },
+  { id: "@cf/google/gemma-4-26b-a4b-it", label: "Ausgewogen (Gemma 4 26B)", tier: "fast", vision: false, code: false, kind: "chat", on: true },
+  { id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", label: "Stark (Llama 3.3 70B)", tier: "strong", vision: false, code: true, kind: "chat", on: true },
+  { id: "@cf/openai/gpt-oss-120b", label: "Code & Reasoning (gpt-oss 120B)", tier: "strong", vision: false, code: true, kind: "chat", on: true },
+  { id: "@cf/qwen/qwen3.8-27b", label: "Bildverständnis (Qwen 3.8 27B)", tier: "strong", vision: true, code: true, kind: "chat", on: true },
+  { id: "@cf/meta/llama-4-scout-17b-16e-instruct", label: "Bildverständnis schnell (Llama 4 Scout)", tier: "fast", vision: true, code: false, kind: "chat", on: true },
+  { id: "@cf/black-forest-labs/flux-1-schnell", label: "Bildgenerierung (FLUX.1 schnell)", tier: "fast", kind: "image", on: true }
 ];
 async function modelList() {
   const saved = await J("models", null);
