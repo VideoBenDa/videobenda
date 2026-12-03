@@ -1,9 +1,21 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "videobenda",
+  "main": "worker/index.mjs",
   "compatibility_date": "2026-12-03",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/.netlify/functions/*", "/api/*"]
+  },
+  "kv_namespaces": [
+    {
+      "binding": "KP",
+      "id": "14a5d7a41cf147f1a11e05d4ad820767"
+    }
+  ],
+  "observability": {
+    "enabled": true
   }
 }
