@@ -1,1 +1,104 @@
+.py-preview {
+  border: 1px solid rgba(127, 127, 127, 0.25);
+  border-radius: 10px;
+  overflow: hidden;
+  margin: 8px 0;
+  background: #0d1117;
+  max-width: 100%;
+}
+.py-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: rgba(127, 127, 127, 0.12);
+  font-size: 12px;
+}
+.py-toggle {
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  padding: 0;
+  font-weight: 600;
+}
+.py-meta { opacity: 0.6; margin-left: auto; }
+.py-copy {
+  background: rgba(127, 127, 127, 0.18);
+  border: 0;
+  border-radius: 6px;
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  padding: 3px 8px;
+  cursor: pointer;
+}
+.py-copy:hover { background: rgba(127, 127, 127, 0.3); }
+.py-code {
+  margin: 0;
+  padding: 10px 0;
+  overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #e6edf3;
+  tab-size: 4;
+}
+.py-line { display: flex; white-space: pre; }
+.py-ln {
+  flex: 0 0 auto;
+  width: 42px;
+  text-align: right;
+  padding-right: 12px;
+  color: #6e7681;
+  user-select: none;
+}
+.py-keyword { color: #ff7b72; }
+.py-string { color: #a5d6ff; }
+.py-comment { color: #8b949e; font-style: italic; }
+.py-number { color: #79c0ff; }
+.py-decorator { color: #d2a8ff; }
+.py-name, .py-plain { color: #e6edf3; }
+
+.typing {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(127, 127, 127, 0.12);
+  font-size: 13px;
+  opacity: 0.9;
+}
+.typing-dots { display: inline-flex; gap: 4px; }
+.typing-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.35;
+  animation: typing-bounce 1.2s infinite ease-in-out;
+}
+.typing-dot:nth-child(2) { animation-delay: 0.15s; }
+.typing-dot:nth-child(3) { animation-delay: 0.3s; }
+.typing-label { opacity: 0.75; }
+
+@keyframes typing-bounce {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.35; }
+  30% { transform: translateY(-4px); opacity: 1; }
+}
+
+.typing-image {
+  border: 1px dashed rgba(127, 127, 127, 0.4);
+  animation: typing-pulse 1.8s infinite ease-in-out;
+}
+@keyframes typing-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .typing-dot, .typing-image { animation: none; }
+}
 
