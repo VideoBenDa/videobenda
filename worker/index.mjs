@@ -121,43 +121,17 @@ async function chatStream(me, d, b) {
   let err;
   for (const m of cands) {
     try {
-      const input = { messages, max_tokens: 2048, stream: true };
+      const input = { messages, max_tokens: 2048 };
       if (image) input.image = image;
-      const stream = await ENV.AI.run(m.id, input);
-      const enc = new TextEncoder(), NL = String.fromCharCode(10);
-      const body = new ReadableStream({
-        async start(c) {
-          const reader = stream.getReader(), dec = new TextDecoder();
-          let buf = "";
-          try {
-            for (;;) {
-              const r = await reader.read();
-              if (r.done) break;
-              buf += dec.decode(r.value, { stream: true });
-              const lines = buf.split(NL);
-              buf = lines.pop() ?? "";
-              for (const line of lines) {
-                const t = line.trim();
-                if (!t.startsWith("data:")) continue;
-                const payload = t.slice(5).trim();
-                if (!payload) continue;
-                                try {
-                  const j = JSON.parse(payload);
-                  if (typeof j.response === "string" && j.response) c.enqueue(enc.encode(j.response));
-                } catch {}
-              }
-            }
-          } catch (x) {
-            c.enqueue(enc.encode(NL + NL + "[Antwort abgebrochen: " + x.message + "]"));
-          }
-          c.close();
-        }
-      });
-      return new Response(body, { headers: { "content-type": "text/plain; charset=utf-8", "x-model": m.id, "x-quota": JSON.stringify(await quota(me, d)), "cache-control": "no-store" } });
+      const res = await ENV.AI.run(m.id, input);
+      const text = typeof res === "string" ? res : (res?.response ?? "");
+      if (!text) throw new Error("leere Antwort");
+      return new Response(text, { headers: { "content-type": "text/plain; charset=utf-8", "x-model": m.id, "x-quota": JSON.stringify(await quota(me, d)), "cache-control": "no-store" } });
     } catch (e) { err = e; }
   }
   throw "Alle KI-Modelle haben die Anfrage abgelehnt: " + (err?.message ?? err);
 }
+
 const R = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json" } });
 
 async function generateImage(me, d, b, data, key) {
