@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
-import TypingIndicator from "./TypingIndicator";
-import PythonPreview from "./PythonPreview";
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { db, save, flush, getSyncError, subscribeSync, api, use, eff, acquire, release, storageUsed, toB64, getFile } from "./lib/store";
 import { chat, stop } from "./lib/llm";
 import { webSearch } from "./lib/search";
 import { Dialog, Icon } from "./ui";
+import TypingIndicator from "./TypingIndicator";
+import PythonPreview from "./PythonPreview";
+
 
 type Conversation = { id: string; title: string };
 type Message = { id: string; c: string; role: "user" | "assistant"; content: string };
@@ -116,6 +116,22 @@ function Preview({ attachment, onClose }: { attachment: Attachment; onClose: () 
   return <Dialog title={attachment.name} onClose={onClose}>
     {error ? <p className="notice error" role="alert">{error}</p> : !preview ? <p role="status">Vorschau wird geladen …</p> : preview.type === "application/pdf" && preview.url ? <p><a className="button" href={preview.url} rel="noopener noreferrer" target="_blank">PDF in neuem Tab öffnen</a></p> : preview.url ? <img className="preview-image" src={preview.url} alt={`Vorschau: ${attachment.name}`} /> : preview.text !== undefined ? <pre className="file-preview">{preview.text || "Diese Datei ist leer."}</pre> : <p>Für diesen Dateityp steht keine Vorschau zur Verfügung. Du kannst die Datei im Chat herunterladen.</p>}
   </Dialog>;
+}
+
+function PythonAttachment({ attachment }: { attachment: Attachment }) {
+  const [code, setCode] = useState<string>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    getFile(attachment)
+      .then(blob => blob.text())
+      .then(text => { if (active) setCode(text); })
+      .catch(() => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [attachment]);
+  if (failed) return <p className="muted">Vorschau konnte nicht geladen werden.</p>;
+  if (code === undefined) return <p className="muted" role="status">Vorschau wird geladen …</p>;
+  return <PythonPreview code={code} name={attachment.name} />;
 }
 
 export default function Chat({ me, onBusyChange }: { me: any; onBusyChange: (busy: boolean) => void }) {
@@ -431,13 +447,13 @@ export default function Chat({ me, onBusyChange }: { me: any; onBusyChange: (bus
         </div>}
         {!!messages.length || live ? <section className="thread" aria-label="Nachrichten">
           {messages.map(message => <article key={message.id} className={`message ${message.role}`}><p className="message-author">{message.role === "user" ? "Du" : "VideoBenDa"}</p><div className="message-body"><MessageBody text={message.content} /></div></article>)}
-          {live && <article className="message assistant"><p className="message-author">VideoBenDa <span>schreibt</span></p><div className="message-body"><MessageBody text={live} /></div></article>}
-          {status === "Dein Bild wird erstellt …" && <article className="message assistant image-generation-message" aria-live="polite"><p className="message-author">VideoBenDa</p><div className="message-body image-generation-card"><div className="image-generation-orb" aria-hidden="true"><span /><span /><span /></div><div className="image-generation-copy"><strong>Ich erstelle dein Bild</strong><span>Deine Idee wird gerade zum Leben erweckt</span><div className="image-generation-progress" aria-hidden="true"><i /></div></div></div></article>}
-        </section> : null}
+                    {live && <article className="message assistant"><p className="message-author">VideoBenDa <span>schreibt</span></p><div className="message-body"><MessageBody text={live} /></div></article>}
+          {busy && !live && status !== "Dein Bild wird erstellt …" && <article className="message assistant" aria-live="polite"><p className="message-author">VideoBenDa</p><div className="message-body"><TypingIndicator label={status || "Antwort wird erstellt"} /></div></article>}
         {!!attachments.length && <section className="attachments" aria-labelledby="attachments-title"><h2 id="attachments-title">Dateien im Chat</h2><ul>
           {attachments.map(attachment => <li key={attachment.id}>
             <div><Icon name="paperclip" size={17} /><span>{attachment.name}<small>{Math.ceil(attachment.size / 1024)} KB</small></span></div>
             <div className="attachment-actions"><button className="compact" type="button" onClick={() => openDialog({ attachment, action: "preview" })}>Anzeigen</button><button className="compact" type="button" onClick={() => fileAction(attachment)} disabled={!!fileBusy}>{fileBusy === attachment.id ? "Lädt …" : "Herunterladen"}</button><button className="compact danger-text" type="button" onClick={() => openDialog({ attachment, action: "delete" })} disabled={busy || !!fileBusy}>Entfernen</button></div>
+            {attachment.name.toLowerCase().endsWith(".py") && <PythonAttachment attachment={attachment} />}
           </li>)}
         </ul></section>}
       </div>
