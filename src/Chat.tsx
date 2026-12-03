@@ -486,7 +486,8 @@ export default function Chat({ me, onBusyChange }: { me: any; onBusyChange: (bus
         <details className="advanced"><summary>Erweiterte Einstellungen <Icon name="chevron" size={16} /></summary><div className="form-stack">
           <div className="field"><label htmlFor="model-temperature">Kreativität: {numberFormat.format(temperature)}</label><input id="model-temperature" type="range" min="0" max="1.5" step="0.1" value={temperature} onChange={event => setTemperature(Number(event.target.value))} /><small className="muted">Niedriger: gleichmäßigere Antworten. Höher: abwechslungsreichere Antworten.</small></div>
           <div className="field"><label htmlFor="system-prompt">Eigene Anweisung an die KI (optional)</label><textarea id="system-prompt" rows={4} value={systemPrompt} onChange={event => { setSystemPrompt(event.target.value); setMode("custom"); }} /></div>
-        </div></details>
+           </div></details>
+        <ChangePassword compact />
         <div className="dialog-actions"><button type="button" className="primary" onClick={closeDialog}>Fertig</button></div>
       </div>
     </Dialog>}
