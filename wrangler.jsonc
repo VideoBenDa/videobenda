@@ -15,6 +15,9 @@
       "id": "14a5d7a41cf147f1a11e05d4ad820767"
     }
   ],
+  "ai": {
+    "binding": "AI"
+  },
   "observability": {
     "enabled": true
   }
