@@ -1,3 +1,6 @@
+import { useEffect, useState } from "react";
+import TypingIndicator from "./TypingIndicator";
+import PythonPreview from "./PythonPreview";
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { db, save, flush, getSyncError, subscribeSync, api, use, eff, acquire, release, storageUsed, toB64, getFile } from "./lib/store";
 import { chat, stop } from "./lib/llm";
