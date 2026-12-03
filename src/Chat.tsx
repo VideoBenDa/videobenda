@@ -457,7 +457,7 @@ export default function Chat({ me, onBusyChange }: { me: any; onBusyChange: (bus
             {attachment.name.toLowerCase().endsWith(".py") && <PythonAttachment attachment={attachment} />}
           </li>)}
          </ul></section>}
-        </section>}
+    </section> : null}
         </div>
       <div className="compose-area">
         {syncError && <div className="notice error action-notice" role="alert"><span>Chat nicht gespeichert: {syncError}</span><button type="button" className="compact" onClick={() => flush().catch(() => {})}>Erneut speichern</button></div>}
