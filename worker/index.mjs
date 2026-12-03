@@ -111,7 +111,11 @@ function toWorkers(msgs) {
   return { messages, image };
 }
 async function chatStream(me, d, b) {
-  const msgs = b.messages; if (!Array.isArray(msgs) || !msgs.length || msgs.length > 60) throw "Ungültige Nachrichten";
+  const raw = b.messages;
+  if (!Array.isArray(raw) || !raw.length || raw.length > 60) throw "Ungültige Nachrichten";
+  const msgs = raw.filter(m => lastText(m).trim().length > 0 || (Array.isArray(m.content) && m.content.some(c => c.type === "image_url")));
+  while (msgs.length && msgs.at(-1).role === "assistant") msgs.pop();
+  if (!msgs.length) throw "Ungültige Nachrichten";
   const last = msgs.at(-1), maxChars = eff(me, d, "max_msg_chars");
   if (!unl(maxChars) && lastText(last).length > maxChars) throw `Deine Nachricht ist zu lang. Erlaubt sind maximal ${maxChars} Zeichen.`;
   await consume(me, d, "req");
@@ -124,13 +128,14 @@ async function chatStream(me, d, b) {
       const input = { messages, max_tokens: 2048 };
       if (image) input.image = image;
       const res = await ENV.AI.run(m.id, input);
-      const text = typeof res === "string" ? res : (res?.response ?? "");
-      if (!text) throw new Error("leere Antwort");
+      const text = typeof res === "string" ? res : (res?.response ?? res?.choices?.[0]?.message?.content ?? "");
+      if (!text) throw new Error(m.id + " -> " + JSON.stringify(res).slice(0, 200));
       return new Response(text, { headers: { "content-type": "text/plain; charset=utf-8", "x-model": m.id, "x-quota": JSON.stringify(await quota(me, d)), "cache-control": "no-store" } });
     } catch (e) { err = e; }
   }
   throw "Alle KI-Modelle haben die Anfrage abgelehnt: " + (err?.message ?? err);
 }
+
 
 const R = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json" } });
 
