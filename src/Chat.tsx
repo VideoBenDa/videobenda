@@ -5,6 +5,7 @@ import { webSearch } from "./lib/search";
 import { Dialog, Icon } from "./ui";
 import TypingIndicator from "./TypingIndicator";
 import PythonPreview from "./PythonPreview";
+import ChangePassword from "./ChangePassword";
 
 
 type Conversation = { id: string; title: string };
