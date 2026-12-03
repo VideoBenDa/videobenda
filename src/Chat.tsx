@@ -456,8 +456,9 @@ export default function Chat({ me, onBusyChange }: { me: any; onBusyChange: (bus
             <div className="attachment-actions"><button className="compact" type="button" onClick={() => openDialog({ attachment, action: "preview" })}>Anzeigen</button><button className="compact" type="button" onClick={() => fileAction(attachment)} disabled={!!fileBusy}>{fileBusy === attachment.id ? "Lädt …" : "Herunterladen"}</button><button className="compact danger-text" type="button" onClick={() => openDialog({ attachment, action: "delete" })} disabled={busy || !!fileBusy}>Entfernen</button></div>
             {attachment.name.toLowerCase().endsWith(".py") && <PythonAttachment attachment={attachment} />}
           </li>)}
-        </ul></section>}
-      </div>
+         </ul></section>}
+        </section>}
+        </div>
       <div className="compose-area">
         {syncError && <div className="notice error action-notice" role="alert"><span>Chat nicht gespeichert: {syncError}</span><button type="button" className="compact" onClick={() => flush().catch(() => {})}>Erneut speichern</button></div>}
         {error && <p className="notice error" role="alert">{error}</p>}
