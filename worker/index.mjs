@@ -1,12 +1,11 @@
 // Backend für videobenda auf Cloudflare Workers.
 // Portiert von der Netlify Function "api". Speicher: Workers KV (Binding "KP").
-// KI: Anthropic + Google GenAI über direkte API-Keys (Secrets).
-import Anthropic from "@anthropic-ai/sdk";
-import { GoogleGenAI } from "@google/genai";
+// KI: Cloudflare Workers AI (Binding "AI") – keine externen API-Keys nötig.
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHmac } from "node:crypto";
 
 let KV;
 let ENV = {};
+const NL = String.fromCharCode(10);
 
 // --- KV-Adapter: bildet die Netlify-Blobs-API auf Workers KV ab ---
 const st = () => ({
@@ -68,11 +67,13 @@ const quota = async (u, d) => { const ev = await J("usage:" + u.id, []); return 
     resetAt: events.length ? Math.min(...events.map(e => e.t)) + W[s] : null };
 }); };
 
-// KI-Modelle liegen in der Datenbank (KV, Key "models") und laufen serverseitig über die API-Keys.
+// KI-Modelle liegen in der Datenbank (KV, Key "models") und laufen über Workers AI.
+// Alle IDs sind Workers-AI-Modelle – im Admin-Panel frei austauschbar.
 const SEED = [
-  { id: "claude-haiku-5-5", label: "Schnell", tier: "fast", vision: true, code: false, kind: "chat", on: true },
-  { id: "claude-sonnet-5-5", label: "Stark", tier: "strong", vision: true, code: true, kind: "chat", on: true },
-  { id: "gemini-3.1-flash-image", label: "Bildgenerierung", tier: "fast", kind: "image", on: true }
+  { id: "@cf/zai-org/glm-4.7-flash", label: "Schnell", tier: "fast", vision: false, code: false, kind: "chat", on: true },
+  { id: "@cf/google/gemma-4-26b-a4b-it", label: "Stark", tier: "strong", vision: false, code: true, kind: "chat", on: true },
+  { id: "@cf/meta/llama-3.2-11b-vision-instruct", label: "Bildverständnis", tier: "fast", vision: true, code: false, kind: "chat", on: true },
+  { id: "@cf/black-forest-labs/flux-1-schnell", label: "Bildgenerierung", tier: "fast", kind: "image", on: true }
 ];
 async function modelList() {
   const saved = await J("models", null);
@@ -88,11 +89,24 @@ const lastText = m => typeof m.content === "string" ? m.content : (m.content.fin
 // Waehlt passende Modelle (Reihenfolge = Fallback): Bild -> Vision, Code/lang/komplex -> stark, sonst schnell.
 function pickModels(all, msgs) {
   const last = msgs.at(-1), t = lastText(last), img = Array.isArray(last.content) && last.content.some(c => c.type === "image_url");
-  const hard = /```|\bcode\b|funktion|script|programm|python|javascript|typescript|html|css|sql|bug|fehler|berechne|beweis|analysier|vergleich|erkl[aä]re ausf/i.test(t) || t.length > 1200 || msgs.length > 12;
+  const hard = /```|(?:^|[^a-z])code(?:[^a-z]|$)|funktion|script|programm|python|javascript|typescript|html|css|sql|bug|fehler|berechne|beweis|analysier|vergleich|erkl[aä]re ausf/i.test(t) || t.length > 1200 || msgs.length > 12;
   const ok = all.filter(m => m.kind !== "image" && m.on !== false && (!img || m.vision)), rank = m => (hard ? (m.tier === "strong" ? 0 : 1) : (m.tier === "fast" ? 0 : 1)) - (hard && m.code ? .5 : 0);
   return ok.sort((a, b) => rank(a) - rank(b));
 }
-const toAnthropic = msgs => msgs.filter(m => m.role !== "system").map(m => ({ role: m.role, content: typeof m.content === "string" ? m.content : m.content.map(c => { if (c.type !== "image_url") return { type: "text", text: c.text }; const x = /^data:([^;]+);base64,(.*)$/.exec(c.image_url.url); return { type: "image", source: { type: "base64", media_type: x[1], data: x[2] } }; }) }));
+// Wandelt OpenAI-artige Nachrichten in das Workers-AI-Format. Bilder gehen als eigener Parameter mit.
+function toWorkers(msgs) {
+  let image;
+  const messages = msgs.map(m => {
+    if (typeof m.content === "string") return { role: m.role, content: m.content };
+    const texts = [];
+    for (const c of m.content) {
+      if (c.type === "image_url") image = c.image_url.url;
+      else if (c.type === "text") texts.push(c.text);
+    }
+    return { role: m.role, content: texts.join(String.fromCharCode(10)) };
+  });
+  return { messages, image };
+}
 async function chatStream(me, d, b) {
   const msgs = b.messages; if (!Array.isArray(msgs) || !msgs.length || msgs.length > 60) throw "Ungültige Nachrichten";
   const last = msgs.at(-1), maxChars = eff(me, d, "max_msg_chars");
@@ -100,14 +114,43 @@ async function chatStream(me, d, b) {
   await consume(me, d, "req");
   const models = await modelList(), cands = pickModels(models, msgs);
   if (!cands.length) throw "Kein passendes KI-Modell in der Datenbank aktiviert";
-  const system = msgs.filter(m => m.role === "system").map(lastText).join("\n") || undefined;
-  const client = new Anthropic({ apiKey: ENV.ANTHROPIC_API_KEY, baseURL: ENV.ANTHROPIC_BASE_URL || undefined });
+  const { messages, image } = toWorkers(msgs);
   let err;
   for (const m of cands) {
     try {
-      const stream = await client.messages.create({ model: m.id, max_tokens: 2048, system, messages: toAnthropic(msgs), stream: true });
-      const enc = new TextEncoder();
-      return new Response(new ReadableStream({ async start(c) { try { for await (const e of stream) if (e.type === "content_block_delta" && e.delta.type === "text_delta") c.enqueue(enc.encode(e.delta.text)); } catch (x) { c.enqueue(enc.encode("\n\n[Antwort abgebrochen: " + x.message + "]")); } c.close(); } }), { headers: { "content-type": "text/plain; charset=utf-8", "x-model": m.id, "x-quota": JSON.stringify(await quota(me, d)), "cache-control": "no-store" } });
+      const input = { messages, max_tokens: 2048, stream: true };
+      if (image) input.image = image;
+      const stream = await ENV.AI.run(m.id, input);
+      const enc = new TextEncoder(), NL = String.fromCharCode(10);
+      const body = new ReadableStream({
+        async start(c) {
+          const reader = stream.getReader(), dec = new TextDecoder();
+          let buf = "";
+          try {
+            for (;;) {
+              const r = await reader.read();
+              if (r.done) break;
+              buf += dec.decode(r.value, { stream: true });
+              const lines = buf.split(NL);
+              buf = lines.pop() ?? "";
+              for (const line of lines) {
+                const t = line.trim();
+                if (!t.startsWith("data:")) continue;
+                const payload = t.slice(5).trim();
+                if (!payload) continue;
+                                try {
+                  const j = JSON.parse(payload);
+                  if (typeof j.response === "string" && j.response) c.enqueue(enc.encode(j.response));
+                } catch {}
+              }
+            }
+          } catch (x) {
+            c.enqueue(enc.encode(NL + NL + "[Antwort abgebrochen: " + x.message + "]"));
+          }
+          c.close();
+        }
+      });
+      return new Response(body, { headers: { "content-type": "text/plain; charset=utf-8", "x-model": m.id, "x-quota": JSON.stringify(await quota(me, d)), "cache-control": "no-store" } });
     } catch (e) { err = e; }
   }
   throw "Alle KI-Modelle haben die Anfrage abgelehnt: " + (err?.message ?? err);
@@ -122,29 +165,24 @@ async function generateImage(me, d, b, data, key) {
   const models = await modelList();
   const model = models.find(m => m.kind === "image" && m.on !== false);
   if (!model) throw "Die Bildgenerierung ist momentan nicht verfügbar. Bitte versuche es später erneut.";
-  if (!ENV.GOOGLE_GEMINI_BASE_URL && !ENV.GEMINI_API_KEY) throw "Die Bildgenerierung ist momentan nicht verfügbar. Bitte informiere die Verwaltung.";
-  const ai = new GoogleGenAI({ apiKey: ENV.GEMINI_API_KEY, httpOptions: ENV.GOOGLE_GEMINI_BASE_URL ? { baseUrl: ENV.GOOGLE_GEMINI_BASE_URL } : undefined });
-  const result = await ai.models.generateContent({ model: model.id, contents: prompt, config: { responseModalities: ["IMAGE"] } });
-  const parts = result.candidates?.flatMap(candidate => candidate.content?.parts ?? []) ?? [];
-  const image = parts.find(part => part.inlineData?.data && String(part.inlineData.mimeType ?? "").startsWith("image/"));
-  if (!image) throw "Das Bildmodell hat kein Bild zurückgegeben. Bitte versuche einen anderen Prompt.";
-  const buf = Buffer.from(image.inlineData.data, "base64"), mime = image.inlineData.mimeType || "image/png";
+  const result = await ENV.AI.run(model.id, { prompt, steps: 4 });
+  const b64 = result?.image;
+  if (!b64) throw "Das Bildmodell hat kein Bild zurückgegeben. Bitte versuche einen anderen Prompt.";
+  const buf = Buffer.from(b64, "base64"), mime = "image/jpeg", extension = "jpg";
   const maxFile = eff(me, d, "max_file_mb"), maxStorage = eff(me, d, "storage_mb");
   if (buf.length > 4 * 1048576 || (!unl(maxFile) && buf.length > maxFile * 1048576)) throw `Das erstellte Bild ist größer als dein Dateilimit (${unl(maxFile) ? 4 : Math.min(4, maxFile)} MB).`;
   const latest = await data();
   if (!latest.chats.some(chat => chat.id === b.chat)) throw "Der Chat wurde inzwischen gelöscht. Bitte starte die Bildgenerierung erneut.";
   const currentStorage = latest.atts.reduce((sum, attachment) => sum + attachment.size, 0);
-  if (!unl(maxStorage) && currentStorage + buf.length > maxStorage * 1048576) throw `Dein Speicher ist voll. Lösche alte Anhänge oder bitte die Verwaltung um mehr Speicherplatz.`;
-  const id = randomUUID(), extension = mime.includes("jpeg") ? "jpg" : mime.split("/")[1]?.split(";")[0] || "png";
-  if (!(me.allowed_ext ?? d.allowed_ext).includes(extension)) throw `Das Bildformat .${extension} ist für dein Konto nicht freigegeben.`;
+  if (!unl(maxStorage) && currentStorage + buf.length > maxStorage * 1048576) throw "Dein Speicher ist voll. Lösche alte Anhänge oder bitte die Verwaltung um mehr Speicherplatz.";
+  const id = randomUUID();
   await consume(me, d, "image");
   await st().set("file:" + me.id + ":" + id, buf);
-  const att = { id, c: b.chat, name: `ki-bild-${Date.now()}.${extension}`, size: buf.length, mime };
+  const att = { id, c: b.chat, name: "ki-bild-" + Date.now() + "." + extension, size: buf.length, mime };
   latest.atts.push(att);
   await S(key, latest);
   return R({ att, model: model.id, quota: await quota(me, d) });
 }
-
 async function api(req) {
   if (req.method !== "POST") return R({ error: "POST erforderlich" }, 405);
   let b; try { b = await req.json(); } catch { return R({ error: "Ungültige Anfrage" }, 400); }
@@ -219,7 +257,7 @@ async function search(req) {
   try {
     const h = await (await fetch("https://html.duckduckgo.com/html/?q=" + encodeURIComponent(q), { headers: { "User-Agent": "Mozilla/5.0" } })).text(), out = [];
     const strip = s => s.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&#x27;/g, "'").trim();
-    const re = /<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>[\s\S]*?class="result__snippet"[^>]*>([\s\S]*?)<\/a>/g; let m;
+    const re = /<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)<[/]a>[^]*?class="result__snippet"[^>]*>(.*?)<[/]a>/g; let m;
     while ((m = re.exec(h)) && out.length < 5) { let u = m[1]; const d = /uddg=([^&]+)/.exec(u); if (d) u = decodeURIComponent(d[1]); out.push({ title: strip(m[2]), snippet: strip(m[3]), url: u }); }
     return Response.json({ results: out });
   } catch { return Response.json({ results: [] }); }
@@ -229,7 +267,7 @@ export default {
   async fetch(request, env) {
     KV = env.KP;
     ENV = env;
-    const p = new URL(request.url).pathname.replace(/\/+$/, "") || "/";
+    const p = new URL(request.url).pathname.replace(/[/]+$/, "") || "/";
     if (p === "/.netlify/functions/api" || p === "/api") return api(request);
     if (p === "/.netlify/functions/search" || p === "/api/search") return search(request);
     return env.ASSETS.fetch(request);
